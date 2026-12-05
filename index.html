@@ -525,7 +525,7 @@ body:not(.authorized){background:#17181b}#authGate{box-sizing:border-box;width:1
 <div style="margin-top:12px"><button type="button" class="secondary-button" id="toggleSuperset">＋ Add superset exercise</button></div><div id="supersetFields" hidden><label>Superset exercise type<select id="partnerRole"><option value="">Select</option><option value="main">Main (MAIN)</option><option value="accessory">Accessory (ACCESSORY)</option></select></label><label>Superset exercise name<input id="supersetExercise" autocapitalize="characters" placeholder="EX. LEG RAISE"></label><div id="supersetRows"></div><p>Each row is paired with the exercise above. Both exercises use the same set count.</p></div>
       </div>
       <div id="timeFields">
-       <div id="queuedSpeed"></div><div class="row" id="timeRow">
+       <div class="row" id="timeRow">
         <label>
          Time (s)
          <input id="time" inputmode="decimal" placeholder="5.450"/>
@@ -540,8 +540,9 @@ body:not(.authorized){background:#17181b}#authGate{box-sizing:border-box;width:1
         </label>
        </div>
       </div>
+      <div id="queuedSpeed"></div>
       <div id="speedBatch" hidden style="margin:8px 0 16px"><button type="button" class="secondary-button" id="addSpeedAttempt" style="width:100%;min-height:44px">＋ Add speed attempt</button></div>
-      <div id="failureFields">
+      <div id="failureFields"><small>First attempt details</small>
        <div class="failure-row">
         <div>
          <label>
@@ -962,9 +963,7 @@ function resetForm(date = today(), category = 'Speed', type = 'full', sub = '', 
 $('cancelButton').onclick = () => resetForm();
 $('workoutForm').onsubmit = e => {
     e.preventDefault();
-    if(speedQueue.some(a=>a.invalid))return alert('Check the additional attempt times.');
     if (!editingId && !sleepRecords[$('date').value]) return alert('Save your sleep record first.');
-    if($('category').value==='Speed' && speedQueue.length && !$('time').value.trim() && !$('reaction').value.trim() && !$('failure').checked && !$('memo').value.trim() && !$('rpe').value.trim() && !draftErrors.length){const date=$('date').value,sessionNumber=$('sessionNumber').value,sessionPeriod=$('sessionPeriod').value; if(!persist([...speedQueue.map(a=>({...a,date,sessionNumber,sessionPeriod})),...workouts.filter(x=>String(x.id)!==String(editingId)).map(x=>x.date===date&&String(x.sessionNumber)===sessionNumber?{...x,sessionPeriod}:x)]))return;selectedDate=date;currentMonth=new Date(date+'T12:00:00');resetForm(date,'Speed',$('speedType').value,$('speedSub').value,sessionNumber,sessionPeriod);renderAll();return;}
     const category = $('category').value, exercise = $('exercise').value.trim(), failed = category === 'Speed' && $('failure').checked, time = num('time'), reaction = num('reaction') === null ? null : num('reaction') / 1000, weight = num('weight'), reps = num('reps'), sets = num('sets'), rpe = num('rpe');
     if(category==='Weights' && !['main','accessory'].includes($('weightRole').value)) return alert('Select Main or Accessory.');
     if(category==='Weights' && !$('supersetFields').hidden && !['main','accessory'].includes($('partnerRole').value)) return alert('Select the superset exercise type.');
@@ -990,12 +989,22 @@ $('workoutForm').onsubmit = e => {
         weightRole: category==='Weights' ? $('weightRole').value : null,
         errors: category==='Speed' ? validErrors(draftErrors) : [],
         errorStatus: category==='Speed' ? $('errorStatus').value : 'unknown',
-        id: (speedQueue.length && category==='Speed' ? null : editingId) || globalThis.crypto?.randomUUID?.() || Date.now() + Math.random().toString(36), date: $('date').value, category, exercise, speedType: category === 'Speed' ? $('speedType').value : null, speedSub: category === 'Speed' ? $('speedSub').value : '', failed, failurePosition: failed ? $('failurePosition').value.trim() : '', weight: category === 'Weights' ? weight : 0, reps: category === 'Weights' ? reps : 0, sets: category === 'Weights' ? sets : 0, time: [
+        id: editingId || globalThis.crypto?.randomUUID?.() || Date.now() + Math.random().toString(36), date: $('date').value, category, exercise, speedType: category === 'Speed' ? $('speedType').value : null, speedSub: category === 'Speed' ? $('speedSub').value : '', failed, failurePosition: failed ? $('failurePosition').value.trim() : '', weight: category === 'Weights' ? weight : 0, reps: category === 'Weights' ? reps : 0, sets: category === 'Weights' ? sets : 0, time: [
             'Speed', 'Running'
         ].includes(category) && !failed ? time : 0, reaction: category === 'Speed' ? reaction : null, netTime: category === 'Speed' && !failed && reaction !== null ? Number((time - reaction).toFixed(3)) : null, rpe: rpe ?? 0, memo: $('memo').value
     };
     let batch=[w];
-    if(category==='Speed') batch=[...speedQueue.map(a=>({...a,date:w.date,sessionNumber:w.sessionNumber,sessionPeriod:w.sessionPeriod})),w];
+    if(category==='Speed') {
+      const extra=[];
+      for(const row of $('queuedSpeed').children){
+        const get=k=>row.querySelector('[data-field='+k+']');
+        const t=get('time').value.trim(), r=get('reaction').value.trim(), f=get('failed').checked;
+        const time=Number(t), rt=r===''?null:Number(r)/1000;
+        if((!f&&(!t||!Number.isFinite(time)||time<=0))||(rt!==null&&(!Number.isFinite(rt)||rt<0||(!f&&rt>=time))))return alert('Check additional attempt times.');
+        extra.push({...w,id:newWeightId(),time:f?0:time,reaction:rt,netTime:!f&&rt!==null?Number((time-rt).toFixed(3)):null,failed:f,failurePosition:f?get('location').value.trim():'',errors:[],errorStatus:'unknown',rpe:0,memo:get('memo').value});
+      }
+      batch=[w,...extra];
+    }
     if(category==='Weights'){
       const rows=[{weight,reps,sets,restSeconds:readRest($('restSeconds'))},...Array.from($('extraWeightRows').children).map(readWeightRow)];
       const paired=!$('supersetFields').hidden;
@@ -1668,17 +1677,15 @@ function clearWeightRows(){ $('restSeconds').value='';$('extraWeightRows').repla
 $('addWeightRow').onclick=()=>{const row=makeWeightRow(),partner=makeWeightRow(true);$('extraWeightRows').append(row);if(!$('supersetFields').hidden)$('supersetRows').append(partner);row.querySelector('button').onclick=()=>{const i=Array.from($('extraWeightRows').children).indexOf(row);$('supersetRows').children[i+1]?.remove();row.remove();};};
 $('toggleSuperset').onclick=()=>{if(editingId)return alert('Edit existing records individually. Add new supersets in New workout.');const el=$('supersetFields');el.hidden=!el.hidden;$('toggleSuperset').textContent=el.hidden?'＋ Add superset exercise':'Cancel superset';$('supersetRows').replaceChildren();if(!el.hidden)for(let i=0;i<=$('extraWeightRows').children.length;i++)$('supersetRows').append(makeWeightRow(true));};
 
-function renderSpeedQueue(){
- const el=$('queuedSpeed');el.replaceChildren();
- speedQueue.forEach((a,i)=>{const wrap=document.createElement('div');wrap.style.marginBottom='12px';wrap.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><small>Attempt ${i+1}${a.failed?' · F':''} · ${esc(a.exercise)}</small><button type="button" class="secondary-button" style="min-height:36px">Remove</button></div><div class="row"><label>Time (s)<input inputmode="decimal" value="${a.failed?'F':a.time.toFixed(3)}" ${a.failed?'readonly':''}></label><label>Reaction time (ms)<input inputmode="numeric" value="${a.reaction==null?'':Math.round(a.reaction*1000)}"></label><label>Net time (sec)<input readonly value="${a.netTime==null?'':a.netTime.toFixed(3)}"></label></div>`;
- const [t,r,n]=wrap.querySelectorAll('input');const update=()=>{const time=Number(t.value),rt=r.value.trim()===''?null:Number(r.value);const valid=(a.failed||(t.value.trim()!==''&&Number.isFinite(time)&&time>0))&&(rt===null||(Number.isFinite(rt)&&rt>=0&&(a.failed||rt/1000<time)));a.invalid=!valid;if(valid){a.time=a.failed?0:time;a.reaction=rt===null?null:rt/1000;a.netTime=!a.failed&&rt!==null?Number((time-rt/1000).toFixed(3)):null;}n.value=valid?(a.netTime==null?'':a.netTime.toFixed(3)):'Invalid';};t.oninput=r.oninput=update;const btn=wrap.querySelector('button');btn.disabled=String(a.id)===String(editingId);btn.onclick=()=>{speedQueue.splice(i,1);renderSpeedQueue();};el.append(wrap);});
-}
+function renderSpeedQueue(){ $('queuedSpeed').replaceChildren(); }
 $('addSpeedAttempt').onclick=()=>{
- const failed=$('failure').checked,time=num('time'),rt=num('reaction'),rpe=num('rpe'),type=$('speedType').value;
- if(!['full','partial','tempo'].includes(type)||(!failed&&(!Number.isFinite(time)||time<=0))||(rt!==null&&(!Number.isFinite(rt)||rt<0||(!failed&&rt/1000>=time)))||(rpe!==null&&(!Number.isFinite(rpe)||rpe<1||rpe>10)))return alert('Check time, reaction time and RPE.');
- if($('errorStatus').value==='recorded'&&!draftErrors.length)return alert('Add an error or select Not analyzed.');
- speedQueue.push({id:(!speedQueue.length && editingId)||newWeightId(),category:'Speed',exercise:$('exercise').value,speedType:type,speedSub:$('speedSub').value,failed,failurePosition:failed?$('failurePosition').value.trim():'',time:failed?0:time,reaction:rt===null?null:rt/1000,netTime:!failed&&rt!==null?Number((time-rt/1000).toFixed(3)):null,weight:0,reps:0,sets:0,rpe:rpe??0,memo:$('memo').value,errors:validErrors(draftErrors),errorStatus:$('errorStatus').value,weightRole:null});
- for(const id of ['time','reaction','rpe','memo','failurePosition'])$(id).value='';$('failure').checked=false;draftErrors=[];$('errorStatus').value='unknown';$('errorExpand').open=false;updateFields();renderDraftErrors();renderSpeedQueue();$('time').focus();
+ const row=document.createElement('div');row.className='weight-extra';
+ row.innerHTML=`<div class="row"><label>Time (s)<input data-field="time" inputmode="decimal" placeholder="5.450"></label><label>Reaction time (ms)<input data-field="reaction" inputmode="numeric" placeholder="184"></label><label>Net time (sec)<input data-field="net" readonly placeholder="Auto-calculated"></label></div><details><summary>Attempt details</summary><label><input type="checkbox" data-field="failed"> Failed attempt (F)</label><label>F Location<input data-field="location" disabled></label><label>Notes<input data-field="memo"></label></details><button type="button" class="secondary-button">Remove attempt</button>`;
+ const get=k=>row.querySelector('[data-field='+k+']');
+ const update=()=>{const t=get('time'),r=get('reaction'),f=get('failed').checked; t.disabled=f;get('location').disabled=!f;const a=Number(t.value),b=Number(r.value)/1000;get('net').value=!f&&t.value.trim()&&r.value.trim()&&a>0&&b>=0&&b<a?(a-b).toFixed(3):'';};
+ row.addEventListener('input',update);row.addEventListener('change',update);
+ const marker={};speedQueue.push(marker);row.querySelector('button').onclick=()=>{speedQueue.splice(speedQueue.indexOf(marker),1);row.remove();};
+ $('queuedSpeed').append(row);get('time').focus();
 };
 resetForm();
 loadProfile();
