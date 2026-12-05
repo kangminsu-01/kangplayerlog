@@ -528,7 +528,7 @@ body:not(.authorized){background:#17181b}#authGate{box-sizing:border-box;width:1
        <div class="row" id="timeRow">
         <label>
          Time (s)
-         <input id="time" inputmode="decimal" placeholder="5.450"/>
+         <input id="time" inputmode="decimal" placeholder="Optional"/>
         </label>
         <label id="reactionField">
          Reaction time (ms)
@@ -977,11 +977,9 @@ $('workoutForm').onsubmit = e => {
         return alert('Enter an RPE between 1 and 10.');
     if (category === 'Weights' && (!Number.isFinite(weight) || weight < 0 || !Number.isInteger(reps) || reps < 1 || !Number.isInteger(sets) || sets < 1))
         return alert('Check weight, reps and sets.');
-    if ([
-        'Speed', 'Running'
-    ].includes(category) && !failed && (!Number.isFinite(time) || time <= 0))
-        return alert('Enter a time or mark a speed attempt as failed.');
-    if (category === 'Speed' && reaction !== null && (!Number.isFinite(reaction) || reaction < 0 || (!failed && reaction >= time)))
+    if ((category === 'Running' || (category === 'Speed' && time !== null)) && !failed && (!Number.isFinite(time) || time <= 0))
+        return alert('Enter a valid positive time (optional for Speed).');
+    if (category === 'Speed' && reaction !== null && (!Number.isFinite(reaction) || reaction < 0 || (!failed && time !== null && reaction >= time)))
         return alert('Check the reaction time.');
     if(category==='Speed' && $('errorStatus').value==='recorded' && !draftErrors.length) return alert('Add an error or select Not analyzed.');
     const w = {
@@ -991,7 +989,7 @@ $('workoutForm').onsubmit = e => {
         errorStatus: category==='Speed' ? $('errorStatus').value : 'unknown',
         id: editingId || globalThis.crypto?.randomUUID?.() || Date.now() + Math.random().toString(36), date: $('date').value, category, exercise, speedType: category === 'Speed' ? $('speedType').value : null, speedSub: category === 'Speed' ? $('speedSub').value : '', failed, failurePosition: failed ? $('failurePosition').value.trim() : '', weight: category === 'Weights' ? weight : 0, reps: category === 'Weights' ? reps : 0, sets: category === 'Weights' ? sets : 0, time: [
             'Speed', 'Running'
-        ].includes(category) && !failed ? time : 0, reaction: category === 'Speed' ? reaction : null, netTime: category === 'Speed' && !failed && reaction !== null ? Number((time - reaction).toFixed(3)) : null, rpe: rpe ?? 0, memo: $('memo').value
+        ].includes(category) && !failed ? time : 0, reaction: category === 'Speed' ? reaction : null, netTime: category === 'Speed' && !failed && time !== null && reaction !== null ? Number((time - reaction).toFixed(3)) : null, rpe: rpe ?? 0, memo: $('memo').value
     };
     let batch=[w];
     if(category==='Speed') {
@@ -999,9 +997,9 @@ $('workoutForm').onsubmit = e => {
       for(const row of $('queuedSpeed').children){
         const get=k=>row.querySelector('[data-field='+k+']');
         const t=get('time').value.trim(), r=get('reaction').value.trim(), f=get('failed').checked;
-        const time=Number(t), rt=r===''?null:Number(r)/1000;
-        if((!f&&(!t||!Number.isFinite(time)||time<=0))||(rt!==null&&(!Number.isFinite(rt)||rt<0||(!f&&rt>=time))))return alert('Check additional attempt times.');
-        extra.push({...w,id:newWeightId(),time:f?0:time,reaction:rt,netTime:!f&&rt!==null?Number((time-rt).toFixed(3)):null,failed:f,failurePosition:f?get('location').value.trim():'',errors:[],errorStatus:'unknown',rpe:0,memo:get('memo').value});
+        const time=t===''?null:Number(t), rt=r===''?null:Number(r)/1000;
+        if((!f&&time!==null&&(!Number.isFinite(time)||time<=0))||(rt!==null&&(!Number.isFinite(rt)||rt<0||(!f&&time!==null&&rt>=time))))return alert('Check additional attempt times.');
+        extra.push({...w,id:newWeightId(),time:f?0:time,reaction:rt,netTime:!f&&time!==null&&rt!==null?Number((time-rt).toFixed(3)):null,failed:f,failurePosition:f?get('location').value.trim():'',errors:[],errorStatus:'unknown',rpe:0,memo:get('memo').value});
       }
       batch=[w,...extra];
     }
@@ -1231,8 +1229,8 @@ function renderStatistics() {
     }
     renderErrorHeat(a);
     a = a.slice().sort((a, b) => a.date.localeCompare(b.date));
-    const f = a.filter(w => w.failed === true), s = a.filter(w => !w.failed && Number.isFinite(w.time) && w.time > 0), n = f.length + s.length, p = n ? s.length / n * 100 : 0;
-    $('attemptStats').innerHTML = `<div class="metrics">${metric('Total attempts', n)}${metric('Success', s.length, 'highlight')}${metric('F', f.length, 'failure-text')}</div><br>${bar('Success rate ' + (n ? p.toFixed(1) + '%' : '--'), p, '#a2f4d2')}${bar('Failure rate ' + (n ? (100 - p).toFixed(1) + '%' : '--'), n ? 100 - p : 0, '#ff6961')}`;
+    const f = a.filter(w => w.failed === true), s = a.filter(w => !w.failed && Number.isFinite(w.time) && w.time > 0), n = a.length, success = n - f.length, p = n ? success / n * 100 : 0;
+    $('attemptStats').innerHTML = `<div class="metrics">${metric('Total attempts', n)}${metric('Success', success, 'highlight')+metric('Untimed', success-s.length)}${metric('F', f.length, 'failure-text')}</div><br>${bar('Success rate ' + (n ? p.toFixed(1) + '%' : '--'), p, '#a2f4d2')}${bar('Failure rate ' + (n ? (100 - p).toFixed(1) + '%' : '--'), n ? 100 - p : 0, '#ff6961')}`;
     const positions = new Map();
     for (const w of f) {
         let k = w.failurePosition || 'Not specified';
@@ -1286,7 +1284,7 @@ for (const id of [
 ======================================== */
 function renderSearch() {
     const q = $('searchInput').value.toLowerCase(), c = $('searchCategory').value, o = $('searchOutcome').value;
-    const a = workouts.filter(w => (!c || w.category === c) && (!o || (w.category === 'Speed' && (o === 'F' ? w.failed === true : !w.failed && w.time > 0))) && [
+    const a = workouts.filter(w => (!c || w.category === c) && (!o || (w.category === 'Speed' && (o === 'F' ? w.failed === true : !w.failed))) && [
         w.exercise, w.category, w.date, w.memo, w.failurePosition, w.failed ? 'F' : '', w.speedType, w.speedSub
     ].join(' ').toLowerCase().includes(q));
     $('searchCount').textContent = `Search results: ${a.length}`;
@@ -1344,12 +1342,12 @@ $('importFile').onchange = async (e) => {
         if(Array.isArray(d.workouts)) d.workouts=d.workouts.map(normalizeCategory);
         if (!Array.isArray(d.workouts) || !d.workouts.every(w => w && (typeof w.id === 'string' || typeof w.id === 'number') && typeof w.exercise === 'string' && typeof w.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(w.date) && categories.includes(w.category) && [
             'weight', 'reps', 'sets', 'time', 'rpe'
-        ].every(k => Number.isFinite(w[k]) && w[k] >= 0) && (w.failed == null || typeof w.failed === 'boolean') && (!w.failed || (w.category === 'Speed' && w.time === 0)) && (w.reaction == null || (Number.isFinite(w.reaction) && w.reaction >= 0 && (w.failed || w.reaction < w.time)))))
+        ].every(k => (k === 'time' && w.category === 'Speed' && w[k] === null) || (Number.isFinite(w[k]) && w[k] >= 0)) && (w.failed == null || typeof w.failed === 'boolean') && (!w.failed || (w.category === 'Speed' && w.time === 0)) && (w.reaction == null || (Number.isFinite(w.reaction) && w.reaction >= 0 && (w.failed || w.time === null || w.reaction < w.time)))))
             throw Error();
         if (!confirm('Replace current data with this backup?'))
             return;
         const next = d.workouts.map(w => ({
-            ...w, failed: w.failed === true, failurePosition: w.failed ? String(w.failurePosition || '') : '', reaction: w.reaction ?? null, netTime: w.category === 'Speed' && !w.failed && w.reaction != null ? Number((w.time - w.reaction).toFixed(3)) : null
+            ...w, failed: w.failed === true, failurePosition: w.failed ? String(w.failurePosition || '') : '', reaction: w.reaction ?? null, netTime: w.category === 'Speed' && !w.failed && Number.isFinite(w.time) && w.reaction != null ? Number((w.time - w.reaction).toFixed(3)) : null
         }));
         if (!persist(next))
             return;
@@ -1680,7 +1678,7 @@ $('toggleSuperset').onclick=()=>{if(editingId)return alert('Edit existing record
 function renderSpeedQueue(){ $('queuedSpeed').replaceChildren(); }
 $('addSpeedAttempt').onclick=()=>{
  const row=document.createElement('div');row.className='weight-extra';
- row.innerHTML=`<div class="row"><label>Time (s)<input data-field="time" inputmode="decimal" placeholder="5.450"></label><label>Reaction time (ms)<input data-field="reaction" inputmode="numeric" placeholder="184"></label><label>Net time (sec)<input data-field="net" readonly placeholder="Auto-calculated"></label></div><details><summary>Attempt details</summary><label><input type="checkbox" data-field="failed"> Failed attempt (F)</label><label>F Location<input data-field="location" disabled></label><label>Notes<input data-field="memo"></label></details><button type="button" class="secondary-button">Remove attempt</button>`;
+ row.innerHTML=`<div class="row"><label>Time (s)<input data-field="time" inputmode="decimal" placeholder="Optional"></label><label>Reaction time (ms)<input data-field="reaction" inputmode="numeric" placeholder="184"></label><label>Net time (sec)<input data-field="net" readonly placeholder="Auto-calculated"></label></div><details><summary>Attempt details</summary><label><input type="checkbox" data-field="failed"> Failed attempt (F)</label><label>F Location<input data-field="location" disabled></label><label>Notes<input data-field="memo"></label></details><button type="button" class="secondary-button">Remove attempt</button>`;
  const get=k=>row.querySelector('[data-field='+k+']');
  const update=()=>{const t=get('time'),r=get('reaction'),f=get('failed').checked; t.disabled=f;get('location').disabled=!f;const a=Number(t.value),b=Number(r.value)/1000;get('net').value=!f&&t.value.trim()&&r.value.trim()&&a>0&&b>=0&&b<a?(a-b).toFixed(3):'';};
  row.addEventListener('input',update);row.addEventListener('change',update);
@@ -1725,7 +1723,7 @@ async function sync(){if(!approved||!activeUser||syncBusy||conflict)return;if(!n
 function lock(){ $('authForm').hidden=false;$('authLinks').hidden=false;$('approvalActions').hidden=true;epoch++;document.body.classList.remove('authorized');approved=false;activeUser=null;workouts=[];profile={};sleepRecords={};clearTimeout(timer);if(channel){client.removeChannel(channel);channel=null;}dirty=false;conflict=false;stamp=null;}
 async function enter(){if(!client)return message('Connection library unavailable. Reopen online.');lock();const e=epoch;const {data:{session}}=await client.auth.getSession();if(e!==epoch||!session)return;activeUser=session.user;$('authForm').hidden=true;$('authLinks').hidden=true;$('approvalActions').hidden=false;message('Checking membership…');let member;try{const r=await client.rpc('register_member');if(r.error)throw r.error;const q=await client.from('members').select('*').eq('user_id',activeUser.id).single();if(q.error)throw q.error;member=q.data;if(e!==epoch)return;if(member.status!=='approved'){localStorage.removeItem(scoped('approved'));return message('Membership status: '+member.status);}localStorage.setItem(scoped('approved'),JSON.stringify(member));}catch(err){if(navigator.onLine)return message(err.message);member=JSON.parse(localStorage.getItem(scoped('approved'))||'null');if(!member||member.status!=='approved')return message('Connect online to verify approval.');}if(e!==epoch)return;approved=true;dirty=localStorage.getItem(scoped('dirty'))==='1';stamp=JSON.parse(localStorage.getItem(scoped('stamp'))||'null');refreshData();$('accountName').textContent=member.name;$('avatarFallback').textContent=(member.name||'?').slice(0,1).toUpperCase();$('memberIdentity').textContent=member.team+' · '+member.email;$('removePhoto').hidden=!member.avatar;$('resolveConflict').hidden=!conflict;$('memberAvatar').hidden=!member.avatar;if(member.avatar)$('memberAvatar').src=member.avatar;document.body.classList.add('authorized');$('adminPanel').hidden=true;if(navigator.onLine){const a=await client.rpc('is_admin');if(e!==epoch)return;$('adminPanel').hidden=!a.data;if(a.data)$('refreshMembers').click();channel=client.channel('training-'+activeUser.id).on('postgres_changes',{event:'*',schema:'public',table:'training_data',filter:'user_id=eq.'+activeUser.id},()=>scheduleSync()).subscribe();}await sync();}
 $('authToggle').onclick=()=>{signup=!signup;$('signupFields').hidden=!signup;$('authSubmit').textContent=signup?'Create account':'Sign in';$('authToggle').textContent=signup?'Back to sign in':'Create account';$('authPassword').autocomplete=signup?'new-password':'current-password';message(signup?'Create your account.':'Sign in to your account.');};
-$('authForm').onsubmit=async e=>{e.preventDefault();if(!client)return message('Connection unavailable');const email=$('authEmail').value.trim(),password=$('authPassword').value;let r;if(signup){const name=$('memberName').value.trim(),team=$('memberTeam').value.trim();if(!name||!team)return message('Name and team required.');r=await client.auth.signUp({email,password,options:{data:{name,team},emailRedirectTo:location.origin+location.pathname}});}else r=await client.auth.signInWithPassword({email,password});if(r.error)return message(r.error.message);$('authPassword').value='';if(signup&&!r.data.session)return message('Check your email, then sign in to request approval.');await enter();};
+$('authForm').onsubmit=async e=>{e.preventDefault();if(!client)return message('Connection unavailable');const email=$('authEmail').value.trim(),password=$('authPassword').value;let r;if(signup){const name=$('memberName').value.trim(),team=$('memberTeam').value.trim();if(!name||!team)return message('Name and team required.');r=await client.auth.signUp({email,password,options:{data:{name,team},emailRedirectTo:location.origin+location.pathname}});}else r=await client.auth.signInWithPassword({email,password});if(r.error)return message(r.error.message);$('authPassword').value='';if(signup&&!r.data.session)return message('Check your email, then sign in after confirming your email.');await enter();};
 $('forgotPassword').onclick=async()=>{const email=$('authEmail').value.trim();if(!email)return message('Enter your email first.');const r=await client.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});message(r.error?.message||'Check your email.');};
 async function logout(){if(dirty&&!confirm('Unsynced changes remain on this device. Sign out?'))return;lock();await client.auth.signOut({scope:'local'});message('Signed out.');}
 $('gateLogout').onclick=$('accountLogout').onclick=logout;$('retryAuth').onclick=enter;$('syncNow').onclick=sync;
