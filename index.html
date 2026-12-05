@@ -528,7 +528,7 @@ body:not(.authorized){background:#17181b}#authGate{box-sizing:border-box;width:1
        <div class="row" id="timeRow">
         <label>
          Time (s)
-         <input id="time" inputmode="text" autocapitalize="characters" placeholder="5.450 / F / N / S"/>
+         <input id="time" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="characters" placeholder="5.450 / F / N / S"/>
         </label>
         <label id="reactionField">
          Reaction time (ms)
@@ -540,7 +540,7 @@ body:not(.authorized){background:#17181b}#authGate{box-sizing:border-box;width:1
         </label>
        </div>
       </div>
-      <small id="speedCodeHelp">F = Failed · N = Untimed · S = Satisfactory untimed</small><div id="queuedSpeed"></div>
+      <small id="speedCodeHelp">V28 · F = Failed · N = Untimed · S = Satisfactory untimed</small><div id="queuedSpeed"></div>
       <div id="speedBatch" hidden style="margin:8px 0 16px"><button type="button" class="secondary-button" id="addSpeedAttempt" style="width:100%;min-height:44px">＋ Add speed attempt</button></div>
       <div id="failureFields"><small>First attempt details</small>
        <div class="failure-row">
@@ -916,9 +916,9 @@ function updateFields() {
     ])
         $(id).hidden = !s;
     $('timeRow').style.gridTemplateColumns = s ? 'repeat(3,minmax(0,1fr))' : '1fr';
-    $('time').inputMode=s?'text':'decimal';
+    $('time').type='text'; $('time').inputMode=s?'text':'decimal';
     $('time').placeholder=s?'5.450 / F / N / S':'Time (s)';
-    $('time').disabled=false;
+    $('time').disabled=false; if(document.querySelector('#timeRow .speed-code-buttons'))document.querySelector('#timeRow .speed-code-buttons').style.display=s?'flex':'none';
     calculateNetTime();
 }
 $('category').onchange = () => {
@@ -1665,15 +1665,21 @@ function clearWeightRows(){ $('restSeconds').value='';$('extraWeightRows').repla
 $('addWeightRow').onclick=()=>{const row=makeWeightRow(),partner=makeWeightRow(true);$('extraWeightRows').append(row);if(!$('supersetFields').hidden)$('supersetRows').append(partner);row.querySelector('button').onclick=()=>{const i=Array.from($('extraWeightRows').children).indexOf(row);$('supersetRows').children[i+1]?.remove();row.remove();};};
 $('toggleSuperset').onclick=()=>{if(editingId)return alert('Edit existing records individually. Add new supersets in New workout.');const el=$('supersetFields');el.hidden=!el.hidden;$('toggleSuperset').textContent=el.hidden?'＋ Add superset exercise':'Cancel superset';$('supersetRows').replaceChildren();if(!el.hidden)for(let i=0;i<=$('extraWeightRows').children.length;i++)$('supersetRows').append(makeWeightRow(true));};
 
+function addSpeedCodeButtons(input){
+ const box=document.createElement('div');box.style.cssText='display:flex;gap:4px;margin-top:5px';box.className='speed-code-buttons';
+ for(const code of ['F','N','S']){const b=document.createElement('button');b.type='button';b.textContent=code;b.style.cssText='flex:1;padding:6px 2px;min-height:30px';b.onclick=()=>{input.value=code;input.dispatchEvent(new Event('input',{bubbles:true}));};box.append(b);}input.after(box);return box;
+}
+const mainSpeedButtons=addSpeedCodeButtons($('time'));
+$('category').addEventListener('change',()=>{mainSpeedButtons.style.display=$('category').value==='Speed'?'flex':'none';});
 function renderSpeedQueue(){ $('queuedSpeed').replaceChildren(); }
 $('addSpeedAttempt').onclick=()=>{
  const row=document.createElement('div');row.className='weight-extra';
- row.innerHTML=`<div class="row"><label>Time (s)<input data-field="time" inputmode="text" autocapitalize="characters" placeholder="5.450 / F / N / S"></label><label>Reaction time (ms)<input data-field="reaction" inputmode="numeric" placeholder="184"></label><label>Net time (sec)<input data-field="net" readonly placeholder="Auto-calculated"></label></div><details><summary>Attempt details</summary><label>F Location<input data-field="location" disabled></label><label>Notes<input data-field="memo"></label></details><button type="button" class="secondary-button">Remove attempt</button>`;
+ row.innerHTML=`<div class="row"><label>Time (s)<input data-field="time" type="text" inputmode="text" autocomplete="off" autocorrect="off" autocapitalize="characters" placeholder="5.450 / F / N / S"></label><label>Reaction time (ms)<input data-field="reaction" inputmode="numeric" placeholder="184"></label><label>Net time (sec)<input data-field="net" readonly placeholder="Auto-calculated"></label></div><details><summary>Attempt details</summary><label>F Location<input data-field="location" disabled></label><label>Notes<input data-field="memo"></label></details><button type="button" class="secondary-button">Remove attempt</button>`;
  const get=k=>row.querySelector('[data-field='+k+']');
  const update=()=>{const t=get('time'),r=get('reaction'),code=speedCode(t.value);t.value=t.value.toUpperCase();r.disabled=!!code;if(code)r.value='';get('location').disabled=code!=='F';const a=Number(t.value),b=Number(r.value)/1000;get('net').value=!code&&t.value.trim()&&r.value.trim()&&a>0&&b>=0&&b<a?(a-b).toFixed(3):'';};
  row.addEventListener('input',update);row.addEventListener('change',update);
  const marker={};speedQueue.push(marker);row.querySelector('button').onclick=()=>{speedQueue.splice(speedQueue.indexOf(marker),1);row.remove();};
- $('queuedSpeed').append(row);get('time').focus();
+ $('queuedSpeed').append(row);addSpeedCodeButtons(get('time'));get('time').focus();
 };
 resetForm();
 loadProfile();
