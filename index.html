@@ -1107,6 +1107,10 @@ function editWorkout(id) {
     });
 }
 // 최근 훈련 카드에 표시된 기록만 일괄 삭제 (다른 세션과 날짜는 유지)
+// 최근 훈련 선택 상태: 모든 렌더링 함수에서 공유
+let recentBulk=false;
+const recentSelected=new Set();
+function refreshRecentBulk(){const b=$('recentBulkDelete');if(b){b.textContent=`DELETE SELECTED (${recentSelected.size})`;b.disabled=!recentSelected.size;}}
 function addRecentDelete(body,rows){
     const ids=new Set(rows.map(w=>String(w.id)));
     if(recentBulk){
@@ -1949,8 +1953,7 @@ const workoutIcons={"speed": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAA
 window.fitnessIcon=function fitnessIcon(category){const k=String(category).toLowerCase();const src=workoutIcons[k]||workoutIcons[({weight:"weights",run:"running",boulder:"bouldering"})[k]];return src?`<img src="${src}" alt="" width="44" height="44">`:"●";}
 // 홈 최근 훈련: 날짜 아래 세션과 종목을 배치하고 스피드는 훈련 순서대로 표시한다.
 // 최근 훈련 다중 선택: 카드 단위로 선택하고 한 번에 삭제한다.
-let recentBulk=false;
-const recentSelected=new Set();
+
 function recentBulkToolbar(recent){
  const bar=document.createElement('div');bar.className='recent-bulk-bar';
  const toggle=document.createElement('button');toggle.type='button';toggle.className='secondary-button';toggle.textContent=recentBulk?'CANCEL':'SELECT WORKOUTS';
@@ -1963,7 +1966,7 @@ function recentBulkToolbar(recent){
  if(ids.has(String(editingId)))resetForm();recentBulk=false;recentSelected.clear();renderAll();};bar.append(del);}
  recent.append(bar);refreshRecentBulk();
 }
-function refreshRecentBulk(){const b=$('recentBulkDelete');if(b){b.textContent=`DELETE SELECTED (${recentSelected.size})`;b.disabled=!recentSelected.size;}}
+
 const originalRecent=renderRecent;
 renderRecent=function(){
     if(typeof renderSpeedSummary!=='function')return originalRecent();
